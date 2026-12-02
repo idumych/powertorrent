@@ -1,0 +1,11 @@
+/PowerTorrent
+obj/
+dist/
+*.deb
+*.hpkg
+*.AppImage
+.cosmoe/
+.haiku-headers/
+.vos-sdk/
+.deps/
+compile_flags.txt

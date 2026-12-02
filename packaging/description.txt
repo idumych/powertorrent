@@ -1,0 +1,3 @@
+PowerTorrent is a BitTorrent client written for Haiku's own interface. Its window follows qBittorrent: a sidebar that filters torrents by status and category, the torrent list, and General, Trackers, Peers, HTTP sources and Content tabs underneath.
+
+It adds .torrent files and magnet links (also from Tracker and web browsers), remembers every torrent across restarts, limits speeds, sets file priorities and supports DHT, Peer Exchange, Local Peer Discovery, encryption and UPnP / NAT-PMP port forwarding. The BitTorrent work is done by libtorrent.

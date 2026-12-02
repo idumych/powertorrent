@@ -1,0 +1,30 @@
+resource app_signature "application/x-vnd.PowerTorrent";
+
+resource app_flags B_SINGLE_LAUNCH;
+
+resource app_version {
+	major  = 0,
+	middle = 1,
+	minor  = 0,
+	variety = B_APPV_DEVELOPMENT,
+	internal = 0,
+	short_info = "PowerTorrent",
+	long_info = "PowerTorrent 0.1.0 ©2026 the PowerTorrent contributors"
+};
+
+// .torrent files, and magnet links (Haiku asks the app for this type to open them)
+resource file_types message {
+	"types" = "application/x-bittorrent",
+	"types" = "application/x-vnd.Be.URL.magnet"
+};
+
+#include "icon.rdef"
+#include "toolbar.rdef"
+
+// qBittorrent's search scripts (BSD licence), written out to the settings folder
+resource(2001, "nova3/nova2.py") #'DATA' import "../data/nova3/nova2.py";
+resource(2002, "nova3/nova2dl.py") #'DATA' import "../data/nova3/nova2dl.py";
+resource(2003, "nova3/novaprinter.py") #'DATA' import "../data/nova3/novaprinter.py";
+resource(2004, "nova3/helpers.py") #'DATA' import "../data/nova3/helpers.py";
+resource(2005, "nova3/socks.py") #'DATA' import "../data/nova3/socks.py";
+resource(2006, "nova3/__init__.py") #'DATA' import "../data/nova3/__init__.py";
