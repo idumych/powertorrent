@@ -15,8 +15,12 @@ source (`src/base/bittorrent`), so both are licensed under the GNU GPL.
 
 ## Screenshots
 
-![PowerTorrent on Haiku: a seeding torrent and its General tab](docs/screenshots/haiku-main.png)
-Haiku R1/beta6: a seeding torrent and its General tab.
+![PowerTorrent on Haiku: a torrent downloading, with its progress and availability bars](docs/screenshots/haiku-main.png)
+Haiku R1/beta6: a torrent downloading from a web seed, with the General tab's progress and
+availability bars.
+
+![The search plugins window on Haiku](docs/screenshots/haiku-plugins.png)
+The search plugins window on Haiku, after Check for updates installed qBittorrent's plugins.
 
 ![The search window on Haiku](docs/screenshots/haiku-search.png)
 The search window on Haiku, here with a test plugin that makes up its results.
