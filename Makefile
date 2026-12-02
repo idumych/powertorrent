@@ -156,6 +156,7 @@ HOST_LT := $(shell pkg-config --cflags --libs libtorrent-rasterbar 2>/dev/null)
 obj/core_test: tests/core_test.cpp $(CORE_SRCS) $(wildcard src/core/*.h)
 	@mkdir -p obj
 	g++ -std=c++17 -O1 -g -Wall -Wno-deprecated-declarations -Isrc/core \
+		$(if $(filter Haiku,$(UNAME)),-D_DEFAULT_SOURCE) \
 		tests/core_test.cpp $(CORE_SRCS) -o $@ $(HOST_LT) -lpthread
 
 test: obj/core_test
