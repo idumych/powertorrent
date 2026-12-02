@@ -13,6 +13,20 @@ PowerTorrent is not qBittorrent and isn't made by its developers. Its engine is 
 code written on libtorrent; how it counts, saves and names things follows qBittorrent's
 source (`src/base/bittorrent`), so both are licensed under the GNU GPL.
 
+## Screenshots
+
+![PowerTorrent on Haiku: a seeding torrent and its General tab](docs/screenshots/haiku-main.png)
+Haiku R1/beta6: a seeding torrent and its General tab.
+
+![The search window on Haiku](docs/screenshots/haiku-search.png)
+The search window on Haiku, here with a test plugin that makes up its results.
+
+![PowerTorrent on VitruvianOS](docs/screenshots/vos-main.png)
+VitruvianOS 0.6.2: the Content tab.
+
+![PowerTorrent on Linux](docs/screenshots/linux-main.png)
+Linux (the AppImage, X11).
+
 ## Status
 
 | Feature | State |
