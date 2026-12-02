@@ -170,6 +170,13 @@ TestSearch()
 		CHECK_EQ(plugins[0].version, "1.3");
 		CHECK(plugins[0].categories == std::vector<std::string>({"movies", "tv"}));
 	}
+	// a broken update of an installed plugin leaves the installed one in place
+	std::string update = dir + "/update";
+	mkdir(update.c_str(), 0755);
+	std::ofstream(update + "/dummy.py") << "def search(:\n";
+	CHECK(engine.Install(update + "/dummy.py").find("doesn't work") != std::string::npos);
+	CHECK(engine.Plugins().size() == 1);
+	CHECK(access((dir + "/engines/dummy.py.old").c_str(), F_OK) != 0);
 
 	SearchJob job(engine, {"dummy"}, "movies", "big  buck");
 	std::vector<SearchResult> results;
@@ -377,6 +384,38 @@ TestTransfer()
 		CHECK(files.size() == 1 && files[0].progress == 1.0
 			&& files[0].priority == kPriorityNormal);
 		CHECK(seeder.Peers(seeder.Torrents().at(0).id).size() <= 1);
+
+		// a magnet link with only the v1 hash of this hybrid torrent: the metadata
+		// brings the v2 hash, but the id stays the v1 hash and the resume data is saved
+		std::string v1 = details.hashV1;
+		std::string magnetData = root + "/magnet", magnetState = root + "/magnet-state";
+		mkdir(magnetData.c_str(), 0755);
+		mkdir(magnetState.c_str(), 0755);
+		{
+			Engine viaMagnet(magnetState, settings);
+			CHECK_EQ(viaMagnet.Add("magnet:?xt=urn:btih:" + v1, magnetData), "");
+			CHECK_EQ(viaMagnet.Torrents().at(0).id, v1);
+			viaMagnet.Session().get_torrents().at(0).connect_peer(
+				lt::tcp::endpoint(lt::make_address("127.0.0.1"), seeder.ListenPort()));
+			CHECK(WaitFor(viaMagnet, &seeder, [&] {
+				auto list = viaMagnet.Torrents();
+				return list.size() == 1 && list[0].done == 700000;
+			}, 30));
+			auto list = viaMagnet.Torrents();
+			CHECK(list.size() == 1 && list[0].id == v1 && list[0].name == "payload.bin");
+			TorrentDetails md;
+			CHECK(viaMagnet.Details(v1, md) && md.hashV2 == details.hashV2);
+			CHECK(SameFile(seedData + "/payload.bin", magnetData + "/payload.bin"));
+		}
+		CHECK(access((magnetState + "/" + v1 + ".fastresume").c_str(), F_OK) == 0);
+		CHECK(access((magnetState + "/" + id + ".fastresume").c_str(), F_OK) != 0);
+		{
+			Engine viaMagnet(magnetState, settings);
+			CHECK(WaitFor(viaMagnet, nullptr, [&] {
+				auto list = viaMagnet.Torrents();
+				return list.size() == 1 && list[0].id == v1 && list[0].done == 700000;
+			}, 20));
+		}
 
 		leecher.Stop(id);
 		CHECK(WaitFor(leecher, nullptr, [&] {

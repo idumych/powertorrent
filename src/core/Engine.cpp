@@ -45,6 +45,9 @@ struct Engine::Private {
 	std::string stateDir;
 	EngineSettings settings;
 	std::map<std::string, lt::torrent_handle> handles;
+	// the id a torrent was added under: its info hash can change later (a magnet
+	// link's v1 hash gains the v2 hash with the metadata), so it isn't recomputed
+	std::map<lt::torrent_handle, std::string> ids;
 	std::map<std::string, std::string> categories;
 	mutable std::map<std::string, bool> finished; // last state seen outside a check
 	struct Meta { std::string createdBy, comment; int64_t createdOn = 0; };
@@ -61,6 +64,12 @@ struct Engine::Private {
 	std::string ResumePath(const std::string& id) const
 	{
 		return stateDir + "/" + id + ".fastresume";
+	}
+
+	std::string Id(const lt::torrent_handle& handle) const // "" once removed
+	{
+		auto it = ids.find(handle);
+		return it == ids.end() ? "" : it->second;
 	}
 };
 
@@ -90,10 +99,12 @@ static bool
 WriteFile(const std::string& path, const std::vector<char>& data)
 {
 	std::string temp = path + ".tmp";
-	{
-		std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-		if (!out.write(data.data(), data.size()))
-			return false;
+	std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+	out.write(data.data(), data.size());
+	out.close(); // the data reaches the disk here: a full disk fails now, not on write()
+	if (!out) {
+		::remove(temp.c_str());
+		return false;
 	}
 	return rename(temp.c_str(), path.c_str()) == 0;
 }
@@ -235,9 +246,10 @@ Engine::Engine(const std::string& stateDir, const EngineSettings& settings)
 			lt::torrent_handle handle = fSession->add_torrent(std::move(atp), ec);
 			if (ec)
 				continue;
-			std::string id = Hex(handle.info_hashes());
+			std::string id = name.substr(0, name.size() - 11);
 			KeepMeta(*fPrivate, id, kept);
 			fPrivate->handles[id] = handle;
+			fPrivate->ids[handle] = id;
 			fPrivate->categories[id] = category;
 		}
 		closedir(dir);
@@ -315,6 +327,7 @@ Engine::Add(const std::string& input, const std::string& savePath,
 		return "The torrent could not be added: " + ec.message() + ".";
 	}
 	fPrivate->handles[id] = handle;
+	fPrivate->ids[handle] = id;
 	fPrivate->categories[id] = category;
 	handle.save_resume_data(lt::torrent_handle::save_info_dict);
 	fPrivate->pendingSaves++;
@@ -330,6 +343,7 @@ Engine::Remove(const std::string& id, bool deleteFiles)
 		return;
 	fSession->remove_torrent(it->second,
 		deleteFiles ? lt::session_handle::delete_files : lt::remove_flags_t{});
+	fPrivate->ids.erase(it->second);
 	fPrivate->handles.erase(it);
 	fPrivate->categories.erase(id);
 	fPrivate->finished.erase(id);
@@ -401,8 +415,8 @@ Engine::Pump()
 	for (lt::alert* a : alerts) {
 		if (auto* saved = lt::alert_cast<lt::save_resume_data_alert>(a)) {
 			fPrivate->pendingSaves--;
-			std::string id = Hex(saved->handle.info_hashes());
-			if (!fPrivate->handles.count(id))
+			std::string id = fPrivate->Id(saved->handle);
+			if (id.empty())
 				continue; // removed meanwhile
 			lt::entry entry = lt::write_resume_data(saved->params);
 			entry[kCategoryKey] = fPrivate->categories[id];
@@ -420,7 +434,9 @@ Engine::Pump()
 			meta->handle.save_resume_data(lt::torrent_handle::save_info_dict);
 			fPrivate->pendingSaves++;
 		} else if (auto* done = lt::alert_cast<lt::torrent_finished_alert>(a)) {
-			std::string id = Hex(done->handle.info_hashes());
+			std::string id = fPrivate->Id(done->handle);
+			if (id.empty())
+				continue;
 			// also posted when a check finds the data complete: only report downloads
 			if (done->handle.status().total_payload_download > 0)
 				events.push_back({EngineEvent::kFinished, id, done->torrent_name(), ""});
@@ -428,8 +444,10 @@ Engine::Pump()
 			done->handle.save_resume_data(lt::torrent_handle::save_info_dict);
 			fPrivate->pendingSaves++;
 		} else if (auto* error = lt::alert_cast<lt::torrent_error_alert>(a)) {
-			events.push_back({EngineEvent::kError, Hex(error->handle.info_hashes()),
-				error->torrent_name(), error->error.message()});
+			std::string id = fPrivate->Id(error->handle);
+			if (!id.empty())
+				events.push_back({EngineEvent::kError, id, error->torrent_name(),
+					error->error.message()});
 		} else if (auto* stats = lt::alert_cast<lt::session_stats_alert>(a)) {
 			static const int dht = lt::find_metric_idx("dht.dht_nodes");
 			static const int recv = lt::find_metric_idx("net.recv_payload_bytes");
@@ -473,7 +491,9 @@ Engine::Torrents() const
 			lt::torrent_handle::query_name | lt::torrent_handle::query_save_path
 				| lt::torrent_handle::query_accurate_download_counters)) {
 		TorrentInfo t;
-		t.id = Hex(st.info_hashes);
+		t.id = fPrivate->Id(st.handle);
+		if (t.id.empty())
+			continue;
 		t.name = st.name.empty() ? t.id : st.name;
 		auto category = fPrivate->categories.find(t.id);
 		if (category != fPrivate->categories.end())

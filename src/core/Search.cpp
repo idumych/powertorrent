@@ -105,12 +105,8 @@ Unescape(std::string s)
 
 SearchEngine::SearchEngine(const std::string& novaDir)
 	:
-	fDir(novaDir),
-	fPython(FindPython())
+	SearchEngine(novaDir, FindPython())
 {
-	mkdir((fDir + "/engines").c_str(), 0755);
-	// nova2.py imports engines as a package
-	std::ofstream((fDir + "/engines/__init__.py").c_str(), std::ios::app);
 }
 
 
@@ -120,6 +116,7 @@ SearchEngine::SearchEngine(const std::string& novaDir, const std::string& python
 	fPython(python)
 {
 	mkdir((fDir + "/engines").c_str(), 0755);
+	// nova2.py imports engines as a package
 	std::ofstream((fDir + "/engines/__init__.py").c_str(), std::ios::app);
 }
 
@@ -242,21 +239,34 @@ SearchEngine::Install(const std::string& source) const
 	if (data.find("def search") == std::string::npos)
 		return "This is not a search plugin: it has no search function.";
 
-	std::string target = fDir + "/engines/" + name;
+	// an installed plugin of this name steps aside until the new one is known to work
+	std::string target = fDir + "/engines/" + name, backup = target + ".old";
+	bool replacing = rename(target.c_str(), backup.c_str()) == 0;
+	auto restore = [&]() {
+		::remove(target.c_str());
+		if (replacing)
+			rename(backup.c_str(), target.c_str());
+	};
 	std::ofstream out(target, std::ios::binary | std::ios::trunc);
-	if (!out.write(data.data(), data.size()))
-		return "The plugin could not be saved.";
+	out.write(data.data(), data.size());
 	out.close();
+	if (!out) {
+		restore();
+		return "The plugin could not be saved.";
+	}
 
 	// it must import, or nova2.py silently leaves it out
 	std::string id = name.substr(0, name.size() - 3);
 	std::string output;
 	Run({fPython, "-I", fDir + "/nova2.py", "--capabilities", "--names"}, output);
 	std::stringstream names(Trim(output));
-	for (std::string n; std::getline(names, n, ',');)
-		if (n == id)
+	for (std::string n; std::getline(names, n, ',');) {
+		if (n == id) {
+			::remove(backup.c_str());
 			return "";
-	::remove(target.c_str());
+		}
+	}
+	restore();
 	return "The plugin doesn't work with this version of the search engine and was "
 		"not installed.";
 }
