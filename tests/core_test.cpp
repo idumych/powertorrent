@@ -15,6 +15,7 @@
 #include <libtorrent/torrent_handle.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -64,6 +65,15 @@ TestFormat()
 	CHECK_EQ(FormatProgress(1), "100%");
 	CHECK_EQ(FormatRatio(0.531), "0.53");
 	CHECK_EQ(FormatRatio(10000), "∞");
+
+	// four pieces on two pixels average in pairs; two on four repeat; three on two split
+	CHECK(ScalePieces({1, 0, 1, 1}, 2) == std::vector<float>({0.5f, 1.0f}));
+	CHECK(ScalePieces({1, 0}, 4) == std::vector<float>({1, 1, 0, 0}));
+	std::vector<float> split = ScalePieces({1, 0, 1}, 2);
+	CHECK(split.size() == 2 && std::abs(split[0] - 2 / 3.0f) < 1e-5
+		&& std::abs(split[1] - 2 / 3.0f) < 1e-5);
+	CHECK(ScalePieces({}, 3) == std::vector<float>(3, 0.0f));
+	CHECK(ScalePieces({1}, 0).empty());
 }
 
 
@@ -352,6 +362,10 @@ TestTransfer()
 		CHECK(!HadFinished(seeder));
 		CHECK_EQ(leecher.Add(torrent, leechData, "Test"), "");
 		std::string id = leecher.Torrents().at(0).id;
+		// no peers yet: 0 copies (it was -1, "not computed", before it was asked for)
+		CHECK(WaitFor(leecher, nullptr, [&] {
+			return leecher.Torrents()[0].availability == 0;
+		}, 5));
 		leecher.Session().get_torrents().at(0).connect_peer(
 			lt::tcp::endpoint(lt::make_address("127.0.0.1"), seeder.ListenPort()));
 		CHECK(WaitFor(leecher, &seeder, [&] {
@@ -384,6 +398,8 @@ TestTransfer()
 		CHECK(files.size() == 1 && files[0].progress == 1.0
 			&& files[0].priority == kPriorityNormal);
 		CHECK(seeder.Peers(seeder.Torrents().at(0).id).size() <= 1);
+		CHECK(details.pieceStates == std::vector<uint8_t>(details.pieces, kPieceHave));
+		CHECK(details.pieceAvailability.empty()); // a seed keeps no availability
 
 		// a magnet link with only the v1 hash of this hybrid torrent: the metadata
 		// brings the v2 hash, but the id stays the v1 hash and the resume data is saved

@@ -510,8 +510,9 @@ MainWindow::_Refresh()
 		char seeds[48], peers[48];
 		snprintf(seeds, sizeof(seeds), "%d (%d)", t.seeds, std::max(t.seedsTotal, 0));
 		snprintf(peers, sizeof(peers), "%d (%d)", t.peers, std::max(t.peersTotal, 0));
-		char availability[32];
-		snprintf(availability, sizeof(availability), "%.3f", t.availability);
+		char availability[32] = "";  // stays empty for a seed: libtorrent gives -1
+		if (t.availability >= 0)
+			snprintf(availability, sizeof(availability), "%.3f", t.availability);
 		RowData row;
 		row.key = t.id;
 		row.cells = {

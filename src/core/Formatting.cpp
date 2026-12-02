@@ -3,6 +3,7 @@
 #include "Formatting.h"
 
 #include <cstdio>
+#include <algorithm>
 #include <ctime>
 
 // qBittorrent's MAX_ETA: 100 days and more is shown as infinite
@@ -97,4 +98,21 @@ FormatDate(int64_t unixTime)
 	char buffer[32];
 	strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M", &local);
 	return buffer;
+}
+
+
+std::vector<float>
+ScalePieces(const std::vector<float>& pieces, int width)
+{
+	std::vector<float> pixels(std::max(width, 0), 0.0f);
+	if (pieces.empty() || width <= 0)
+		return pixels;
+	double perPixel = (double)pieces.size() / width;
+	for (int x = 0; x < width; x++) {
+		double from = x * perPixel, to = (x + 1) * perPixel, sum = 0;
+		for (size_t i = (size_t)from; i < pieces.size() && i < to; i++)
+			sum += pieces[i] * (std::min<double>(i + 1, to) - std::max<double>(i, from));
+		pixels[x] = (float)(sum / perPixel);
+	}
+	return pixels;
 }

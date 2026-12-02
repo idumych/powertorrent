@@ -58,6 +58,8 @@ struct TorrentInfo {
 	bool hasMetadata = true;
 };
 
+enum PieceState : uint8_t { kPieceMissing, kPieceDownloading, kPieceHave };
+
 struct TorrentDetails {              // what the General tab adds to TorrentInfo
 	int64_t totalSize = -1;          // of every file; -1 before the metadata
 	int pieces = 0;
@@ -67,6 +69,8 @@ struct TorrentDetails {              // what the General tab adds to TorrentInfo
 	int64_t createdOn = 0;
 	bool isPrivate = false;
 	int64_t downloadLimit = 0, uploadLimit = 0;
+	std::vector<uint8_t> pieceStates; // a PieceState per piece
+	std::vector<int> pieceAvailability; // peers that have each piece; empty for a seed
 };
 
 struct TrackerInfo {

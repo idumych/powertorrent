@@ -15,12 +15,77 @@
 #include <ScrollView.h>
 #include <StringView.h>
 
+#include <algorithm>
 #include <cstdio>
 
 #undef B_TRANSLATION_CONTEXT
 #define B_TRANSLATION_CONTEXT "DetailsView"
 
 enum { kTabGeneral, kTabTrackers, kTabPeers, kTabWebSeeds, kTabContent };
+
+
+static rgb_color
+Mix(rgb_color a, rgb_color b, float ratio) // ratio 0 = a, 1 = b
+{
+	auto channel = [ratio](uint8 x, uint8 y) { return (uint8)(x + (y - x) * ratio + 0.5f); };
+	return make_color(channel(a.red, b.red), channel(a.green, b.green),
+		channel(a.blue, b.blue));
+}
+
+
+// qBittorrent's DownloadedPiecesBar and PieceAvailabilityBar: a piece's value
+// (0…1, how much it has or how available it is) shades it from the background
+// to the bar colour; pieces being downloaded mix in green
+class PiecesBar : public BView {
+public:
+	PiecesBar(const char* name)
+		:
+		BView(name, B_WILL_DRAW | B_FULL_UPDATE_ON_RESIZE)
+	{
+		font_height height;
+		be_plain_font->GetHeight(&height);
+		float h = ceilf(height.ascent + height.descent);
+		SetExplicitMinSize(BSize(100, h));
+		SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, h));
+	}
+
+	void SetPieces(const std::vector<float>& values, const std::vector<float>& downloading)
+	{
+		if (values == fValues && downloading == fDownloading)
+			return;
+		fValues = values;
+		fDownloading = downloading;
+		Invalidate();
+	}
+
+	void Draw(BRect) override
+	{
+		BRect bounds = Bounds();
+		SetHighColor(tint_color(ui_color(B_PANEL_BACKGROUND_COLOR), B_DARKEN_2_TINT));
+		StrokeRect(bounds);
+		bounds.InsetBy(1, 1);
+		int width = bounds.IntegerWidth() + 1;
+		std::vector<float> values = ScalePieces(fValues, width);
+		std::vector<float> downloading = ScalePieces(fDownloading, width);
+		rgb_color background = ui_color(B_DOCUMENT_BACKGROUND_COLOR);
+		rgb_color piece = ui_color(B_STATUS_BAR_COLOR);
+		rgb_color active = Mix(piece, make_color(0, 255, 0), 0.5f);
+		BeginLineArray(width);
+		for (int x = 0; x < width; x++) {
+			// the share of the pixel's pieces that it has, and that are on their way
+			float have = values[x], loading = downloading.empty() ? 0 : downloading[x];
+			rgb_color color = Mix(background, piece, have + loading);
+			if (loading > 0)
+				color = Mix(color, active, loading / (have + loading));
+			AddLine(BPoint(bounds.left + x, bounds.top),
+				BPoint(bounds.left + x, bounds.bottom), color);
+		}
+		EndLineArray();
+	}
+
+private:
+	std::vector<float> fValues, fDownloading;
+};
 
 
 static KeyedList*
@@ -83,6 +148,7 @@ DetailsView::DetailsView(BHandler* target)
 	fFiles->ColumnAt(0)->SetWidth(300);
 
 	AddLabeledTab(this, _BuildGeneral(), B_TRANSLATE("General"));
+	_ShowAvailability(false);
 	AddLabeledTab(this, fTrackers, B_TRANSLATE("Trackers"));
 	AddLabeledTab(this, fPeers, B_TRANSLATE("Peers"));
 	AddLabeledTab(this, new BScrollView("webSeedsScroll", fWebSeeds, 0, false, true,
@@ -135,10 +201,37 @@ DetailsView::_BuildGeneral()
 	grid(information, {B_TRANSLATE("Total size:"), B_TRANSLATE("Pieces:"),
 		B_TRANSLATE("Created by:"), B_TRANSLATE("Added on:"), B_TRANSLATE("Completed on:"),
 		B_TRANSLATE("Created on:"), B_TRANSLATE("Private:"), B_TRANSLATE("Info hash v1:"),
-		B_TRANSLATE("Info hash v2:"), B_TRANSLATE("Save path:"), B_TRANSLATE("Comment:"),
-		B_TRANSLATE("Progress:")}, 3);
+		B_TRANSLATE("Info hash v2:"), B_TRANSLATE("Save path:"), B_TRANSLATE("Comment:")},
+		3);
+
+	// above the boxes, as in qBittorrent: the pieces it has, and how available they are
+	auto bold = [](const char* text) {
+		BStringView* label = new BStringView(NULL, text);
+		label->SetAlignment(B_ALIGN_RIGHT);
+		label->SetFont(be_bold_font);
+		return label;
+	};
+	fProgressBar = new PiecesBar("progressBar");
+	fAvailabilityBar = new PiecesBar("availabilityBar");
+	fProgressValue = new BStringView("progressValue", "");
+	fAvailabilityValue = new BStringView("availabilityValue", "");
+	fAvailabilityLabel = bold(B_TRANSLATE("Availability:"));
+	// room for "100%" and "999.999" so the bars don't shift
+	float valueWidth = fProgressValue->StringWidth("999.999 ");
+	fProgressValue->SetExplicitSize(BSize(valueWidth, B_SIZE_UNSET));
+	fAvailabilityValue->SetExplicitSize(BSize(valueWidth, B_SIZE_UNSET));
+	BGridLayout* bars = BLayoutBuilder::Grid<>(B_USE_DEFAULT_SPACING, B_USE_SMALL_SPACING)
+		.Add(bold(B_TRANSLATE("Progress:")), 0, 0)
+		.Add(fProgressBar, 1, 0)
+		.Add(fProgressValue, 2, 0)
+		.Add(fAvailabilityLabel, 0, 1)
+		.Add(fAvailabilityBar, 1, 1)
+		.Add(fAvailabilityValue, 2, 1)
+		.SetInsets(B_USE_SMALL_INSETS, 0, B_USE_SMALL_INSETS, 0);
+	bars->SetColumnWeight(1, 1.0f);
 
 	return BLayoutBuilder::Group<>(B_VERTICAL, B_USE_SMALL_SPACING)
+		.Add(bars)
 		.Add(transfer)
 		.Add(information)
 		.AddGlue()
@@ -151,8 +244,8 @@ void
 DetailsView::_SetValue(const char* key, const std::string& text)
 {
 	auto it = fValues.find(B_TRANSLATE(key));
-	if (it != fValues.end() && text != it->second->Text())
-		it->second->SetText(text.c_str());
+	if (it != fValues.end())
+		_SetText(it->second, text);
 }
 
 
@@ -169,11 +262,37 @@ DetailsView::_UpdateGeneral(Engine& engine, const TorrentInfo* t)
 	if (t == NULL) {
 		for (auto& [key, view] : fValues)
 			view->SetText("");
+		fProgressBar->SetPieces({}, {});
+		fProgressValue->SetText("");
+		_ShowAvailability(false);
 		return;
 	}
 	TorrentDetails d;
 	engine.Details(t->id, d);
 	char buffer[256];
+
+	std::vector<float> have(d.pieceStates.size()), downloading(d.pieceStates.size());
+	for (size_t i = 0; i < d.pieceStates.size(); i++) {
+		have[i] = d.pieceStates[i] == kPieceHave;
+		downloading[i] = d.pieceStates[i] == kPieceDownloading;
+	}
+	fProgressBar->SetPieces(have, downloading);
+	_SetText(fProgressValue, FormatProgress(t->progress));
+	// as qBittorrent: only while it downloads (a seed has no availability)
+	bool downloadingNow = !d.pieceAvailability.empty()
+		&& t->state != TorrentState::StoppedDownloading
+		&& t->state != TorrentState::CheckingDownloading
+		&& t->state != TorrentState::CheckingResumeData;
+	_ShowAvailability(downloadingNow);
+	if (downloadingNow) {
+		int most = *std::max_element(d.pieceAvailability.begin(), d.pieceAvailability.end());
+		std::vector<float> available(d.pieceAvailability.size());
+		for (size_t i = 0; i < available.size(); i++)
+			available[i] = most > 0 ? (float)d.pieceAvailability[i] / most : 0;
+		fAvailabilityBar->SetPieces(available, {});
+		snprintf(buffer, sizeof(buffer), "%.3f", t->availability);
+		_SetText(fAvailabilityValue, buffer);
+	}
 
 	std::string active = FormatDuration(t->activeTime);
 	if (t->seedingTime > 0)
@@ -220,7 +339,30 @@ DetailsView::_UpdateGeneral(Engine& engine, const TorrentInfo* t)
 	_SetValue("Info hash v2:", d.hashV2.empty() ? "N/A" : d.hashV2);
 	_SetValue("Save path:", t->savePath);
 	_SetValue("Comment:", d.comment);
-	_SetValue("Progress:", FormatProgress(t->progress));
+}
+
+
+void
+DetailsView::_SetText(BStringView* view, const std::string& text)
+{
+	if (text != view->Text())
+		view->SetText(text.c_str());
+}
+
+
+void
+DetailsView::_ShowAvailability(bool show)
+{
+	if (show == fAvailabilityShown)
+		return;
+	fAvailabilityShown = show;
+	for (BView* view : {(BView*)fAvailabilityLabel, (BView*)fAvailabilityBar,
+			(BView*)fAvailabilityValue}) {
+		if (show)
+			view->Show();
+		else
+			view->Hide();
+	}
 }
 
 

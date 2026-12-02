@@ -489,7 +489,8 @@ Engine::Torrents() const
 	for (const lt::torrent_status& st : fSession->get_torrent_status(
 			[](const lt::torrent_status&) { return true; },
 			lt::torrent_handle::query_name | lt::torrent_handle::query_save_path
-				| lt::torrent_handle::query_accurate_download_counters)) {
+				| lt::torrent_handle::query_accurate_download_counters
+				| lt::torrent_handle::query_distributed_copies)) {
 		TorrentInfo t;
 		t.id = fPrivate->Id(st.handle);
 		if (t.id.empty())
@@ -571,12 +572,26 @@ Engine::Details(const std::string& id, TorrentDetails& out) const
 	const lt::torrent_handle& h = it->second;
 	out.downloadLimit = h.download_limit();
 	out.uploadLimit = h.upload_limit();
-	out.piecesHave = h.status().num_pieces;
+	lt::torrent_status st = h.status(lt::torrent_handle::query_pieces);
+	out.piecesHave = st.num_pieces;
 	std::shared_ptr<const lt::torrent_info> ti = h.torrent_file();
 	if (!ti)
 		return true;
 	out.totalSize = ti->total_size();
 	out.pieces = ti->num_pieces();
+	// the General tab's bars (qBittorrent's DownloadedPiecesBar, PieceAvailabilityBar)
+	out.pieceStates.assign(out.pieces, kPieceMissing);
+	for (int i = 0; i < out.pieces && i < st.pieces.size(); i++)
+		if (st.pieces[lt::piece_index_t(i)])
+			out.pieceStates[i] = kPieceHave;
+	std::vector<lt::partial_piece_info> queue;
+	h.get_download_queue(queue);
+	for (const lt::partial_piece_info& piece : queue) {
+		int i = static_cast<int>(piece.piece_index);
+		if (i >= 0 && i < out.pieces && out.pieceStates[i] == kPieceMissing)
+			out.pieceStates[i] = kPieceDownloading;
+	}
+	h.piece_availability(out.pieceAvailability); // empty once it's complete
 	out.pieceLength = ti->piece_length();
 	auto meta = fPrivate->meta.find(id);
 	if (meta != fPrivate->meta.end()) {
