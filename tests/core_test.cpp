@@ -16,6 +16,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -187,6 +188,48 @@ TestSearch()
 	CHECK(engine.Install(update + "/dummy.py").find("doesn't work") != std::string::npos);
 	CHECK(engine.Plugins().size() == 1);
 	CHECK(access((dir + "/engines/dummy.py.old").c_str(), F_OK) != 0);
+
+	// "Check for updates" from a plugin repository like qBittorrent's
+	std::string repo = dir + "/repo", other = kDummyPlugin;
+	mkdir(repo.c_str(), 0755);
+	other.replace(other.find("#VERSION: 1.3"), 13, "# VERSION: 2.0"); // as real plugins write it
+	other.replace(other.find("class dummy"), 11, "class other");
+	std::ofstream(repo + "/other.py") << other;
+	std::ofstream(repo + "/dummy.py") << kDummyPlugin;
+	std::ofstream(repo + "/versions.txt") << "dummy: 1.3\n# a comment\nother: 2.0\n";
+	std::string serve = SearchEngine::FindPython() + " -m http.server 18764 --bind 127.0.0.1"
+		" --directory '" + repo + "' >/dev/null 2>&1 & echo $! >'" + dir + "/server.pid'";
+	CHECK(system(serve.c_str()) == 0);
+	std::string repoUrl = "http://127.0.0.1:18764/", probe;
+	for (int i = 0; i < 50 && probe.empty(); i++) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		probe = engine.Download("", repoUrl + "versions.txt", nullptr);
+	}
+	::remove(probe.c_str());
+	std::vector<std::string> changed;
+	CHECK_EQ(engine.Update(repoUrl, &changed), "");
+	CHECK(changed == std::vector<std::string>({"other"}));
+	// 1.10 is newer than 1.3
+	std::string newer = kDummyPlugin;
+	std::ofstream(repo + "/dummy.py") << newer.replace(newer.find("1.3"), 3, "1.10");
+	std::ofstream(repo + "/versions.txt") << "dummy: 1.10\nother: 2.0\n";
+	changed.clear();
+	CHECK_EQ(engine.Update(repoUrl, &changed), "");
+	CHECK(changed == std::vector<std::string>({"dummy"}));
+	changed.clear();
+	CHECK_EQ(engine.Update(repoUrl, &changed), "");
+	CHECK(changed.empty());
+	std::map<std::string, std::string> versions;
+	for (const SearchPlugin& p : engine.Plugins())
+		versions[p.id] = p.version;
+	CHECK(versions == (std::map<std::string, std::string>{{"dummy", "1.10"}, {"other", "2.0"}}));
+	std::ifstream pidFile(dir + "/server.pid");
+	int serverPid = 0;
+	pidFile >> serverPid;
+	if (serverPid > 0)
+		kill(serverPid, SIGTERM);
+	CHECK(!engine.Update("http://127.0.0.1:9/", &changed).empty());
+	CHECK_EQ(engine.Uninstall("other"), "");
 
 	SearchJob job(engine, {"dummy"}, "movies", "big  buck");
 	std::vector<SearchResult> results;

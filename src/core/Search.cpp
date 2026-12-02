@@ -12,6 +12,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <map>
 #include <regex>
 #include <sstream>
 #include <sys/stat.h>
@@ -196,12 +197,13 @@ SearchEngine::Plugins(std::string* error) const
 				for (std::string w; words >> w;)
 					p.categories.push_back(w);
 			}
-			// "#VERSION: 1.2" near the top of the plugin
+			// "# VERSION: 1.2" near the top of the plugin
 			std::ifstream file(fDir + "/engines/" + p.id + ".py");
 			std::string line;
 			for (int i = 0; i < 10 && std::getline(file, line); i++) {
-				if (line.compare(0, 9, "#VERSION:") == 0) {
-					p.version = Trim(line.substr(9));
+				line = line.empty() || line[0] != '#' ? "" : Trim(line.substr(1));
+				if (line.compare(0, 8, "VERSION:") == 0) {
+					p.version = Trim(line.substr(8));
 					break;
 				}
 			}
@@ -269,6 +271,63 @@ SearchEngine::Install(const std::string& source) const
 	restore();
 	return "The plugin doesn't work with this version of the search engine and was "
 		"not installed.";
+}
+
+
+const char* const kOfficialPlugins
+	= "https://raw.githubusercontent.com/qbittorrent/search-plugins/master/nova3/engines/";
+
+
+// true if version a ("4.15") is newer than b
+static bool
+Newer(const std::string& a, const std::string& b)
+{
+	std::stringstream x(a), y(b);
+	std::string p, q;
+	for (;;) {
+		bool more = (bool)std::getline(x, p, '.'), moreB = (bool)std::getline(y, q, '.');
+		if (!more && !moreB)
+			return false;
+		long m = more ? atol(p.c_str()) : 0, n = moreB ? atol(q.c_str()) : 0;
+		if (m != n)
+			return m > n;
+	}
+}
+
+
+std::string
+SearchEngine::Update(const std::string& base, std::vector<std::string>* changed) const
+{
+	std::string error;
+	std::string path = Download("", base + "versions.txt", &error);
+	if (path.empty()) {
+		return fPython.empty() ? error
+			: "The list of plugins could not be downloaded from " + base + ".";
+	}
+	std::ifstream in(path);
+	std::string list((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	::remove(path.c_str());
+
+	std::map<std::string, std::string> installed;
+	for (const SearchPlugin& p : Plugins())
+		installed[p.id] = p.version;
+	std::string errors;
+	static const std::regex entry("^\\s*([A-Za-z0-9_]+)\\s*:\\s*([0-9.]+)\\s*$");
+	std::stringstream lines(list);
+	for (std::string line; std::getline(lines, line);) {
+		std::smatch m;
+		if (!std::regex_match(line, m, entry))
+			continue;
+		auto it = installed.find(m[1]);
+		if (it != installed.end() && !Newer(m[2], it->second))
+			continue;
+		std::string e = Install(base + m[1].str() + ".py");
+		if (e.empty())
+			changed->push_back(m[1]);
+		else
+			errors += m[1].str() + ": " + e + "\n";
+	}
+	return errors;
 }
 
 

@@ -34,7 +34,7 @@ Linux (the AppImage, X11).
 | Add .torrent files (File menu, Tracker, drag and drop), magnet links, info hashes and web links to .torrent files | done |
 | Toolbar with icons, and qBittorrent's filter box: by name or save path, wildcards or regular expressions | done |
 | Search engine: qBittorrent's search plugins (nova3), a tab per search, results filters (names only, seeds, size, text), download, description page, copy | done |
-| Search plugins window: install from a file or a link, uninstall, enable, disable | done |
+| Search plugins window: install from a file or a link, check for updates (installs and updates qBittorrent's official plugins), uninstall, enable, disable | done |
 | Add window: save folder, category, start or not | done |
 | Torrent list: 20 columns as in qBittorrent, sortable, shown/hidden from the heading's menu, remembered | done |
 | Status filters (All, Downloading, Seeding, … Errored) and categories, with counts | done |
@@ -44,14 +44,14 @@ Linux (the AppImage, X11).
 | Torrents and their state kept across restarts (resume data) | done |
 | Notification when a download completes | done |
 | Deskbar tray item (Haiku; not yet on VitruvianOS) | done |
-| Checking installed search plugins for updates | not yet |
 | RSS, torrent creator, tags, queueing, scheduler, Web UI | not yet |
 
 ## Searching
 
 Searching works as in qBittorrent: with search plugins, Python files that ask one
-site each. None come with PowerTorrent. Install them under Search ▸ Search plugins…
-from a file or a link; qBittorrent's list of plugins is at
+site each. None come with PowerTorrent. In Search ▸ Search plugins…, Check for updates
+installs qBittorrent's official plugins and updates them, as in qBittorrent; others
+install from a file or a link, and qBittorrent's list of them is at
 <https://plugins.qbittorrent.org>. Searching and plugins need Python 3.9 or later
 (on Haiku: `pkgman install python3.10`). The scripts that run the plugins are
 qBittorrent's `nova3` (BSD licence), kept in `data/nova3`.

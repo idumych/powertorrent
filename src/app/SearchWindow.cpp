@@ -60,7 +60,8 @@ enum {
 	kMsgPluginSelection = 'plsl',
 	kMsgPluginFromFile = 'plff',
 	kMsgPluginFromFileDone = 'plfd',
-	kMsgPluginListSite = 'plst'
+	kMsgPluginListSite = 'plst',
+	kMsgPluginUpdate = 'plup'
 };
 
 static const char* kSizeUnits[] = {"B", "KiB", "MiB", "GiB", "TiB"};
@@ -799,6 +800,28 @@ SearchWindow::MessageReceived(BMessage* message)
 			break;
 		}
 
+		case kMsgPluginUpdate:
+		{
+			std::string dir = fEngine->Dir(), python = fEngine->Python();
+			BMessenger target(this);
+			fLoading = true;
+			_SendPluginList();
+			std::thread([dir, python, target]() {
+				std::vector<std::string> changed;
+				BMessage done(kMsgPluginDone);
+				done.AddString("error",
+					SearchEngine(dir, python).Update(kOfficialPlugins, &changed).c_str());
+				std::string names;
+				for (const std::string& id : changed)
+					names += (names.empty() ? "" : ", ") + id;
+				done.AddString("info", names.empty()
+					? B_TRANSLATE("All your plugins are already up to date.")
+					: (B_TRANSLATE("Installed or updated: ") + names + ".").c_str());
+				target.SendMessage(&done);
+			}).detach();
+			break;
+		}
+
 		case kMsgPluginInstall:
 		case kMsgPluginUninstall:
 		{
@@ -824,6 +847,10 @@ SearchWindow::MessageReceived(BMessage* message)
 			if (error[0] != '\0') {
 				BAlert* alert = new BAlert(B_TRANSLATE("Search plugins"), error,
 					B_TRANSLATE("OK"), NULL, NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+				alert->Go(NULL);
+			} else if (message->HasString("info")) {
+				BAlert* alert = new BAlert(B_TRANSLATE("Search plugins"),
+					message->GetString("info", ""), B_TRANSLATE("OK"));
 				alert->Go(NULL);
 			}
 			_ReloadPlugins();
@@ -869,6 +896,8 @@ PluginsWindow::PluginsWindow(SearchWindow* owner)
 	BButton* site = new BButton(B_TRANSLATE("Find plugins on the web"),
 		new BMessage(kMsgPluginListSite));
 	site->SetToolTip("https://plugins.qbittorrent.org");
+	BButton* update = new BButton(B_TRANSLATE("Check for updates"),
+		new BMessage(kMsgPluginUpdate));
 
 	BLayoutBuilder::Group<>(this, B_VERTICAL)
 		.Add(new BStringView("installed", B_TRANSLATE("Installed search plugins:")))
@@ -886,6 +915,7 @@ PluginsWindow::PluginsWindow(SearchWindow* owner)
 		.AddGroup(B_HORIZONTAL)
 			.Add(site)
 			.AddGlue()
+			.Add(update)
 		.End()
 		.SetInsets(B_USE_WINDOW_INSETS);
 	CenterIn(owner->Frame());
@@ -991,6 +1021,10 @@ PluginsWindow::MessageReceived(BMessage* message)
 			fOwner.SendMessage(&install);
 			break;
 		}
+
+		case kMsgPluginUpdate:
+			fOwner.SendMessage(message);
+			break;
 
 		case kMsgPluginListSite:
 			OpenUrl("https://plugins.qbittorrent.org");

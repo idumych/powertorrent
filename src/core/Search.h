@@ -31,6 +31,8 @@ struct SearchResult {
 extern const char* const kSearchCategories[];
 extern const char* const kSearchCategoryLabels[];
 extern const int kSearchCategoryCount;
+// qBittorrent's official plugins, where its "Check for updates" gets them
+extern const char* const kOfficialPlugins;
 
 class SearchEngine {
 public:
@@ -45,6 +47,10 @@ public:
 	// a plugin's .py file: a local path or an http(s) link. Returns "" or the error.
 	std::string Install(const std::string& source) const;
 	std::string Uninstall(const std::string& id) const;
+	// qBittorrent's "Check for updates": installs every plugin in <base>versions.txt
+	// that is missing or newer than the installed one. Returns "" or the errors;
+	// *changed gets the ids installed.
+	std::string Update(const std::string& base, std::vector<std::string>* changed) const;
 	// a result's .torrent file through its plugin (nova2dl.py), or any http(s)
 	// link when plugin is "": the local path, or "" with *error set. Blocks.
 	std::string Download(const std::string& plugin, const std::string& url,
