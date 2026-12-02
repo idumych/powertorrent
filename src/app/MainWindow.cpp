@@ -341,7 +341,8 @@ MainWindow::_BuildToolbar()
 	fFilterField->SetModificationMessage(new BMessage(kMsgFilterText));
 	fFilterField->TextView()->SetExplicitMinSize(BSize(be_plain_font->StringWidth("m") * 14,
 		B_SIZE_UNSET));
-	fFilterField->SetToolTip(B_TRANSLATE("Filter torrents: * and ? are wildcards"));
+	// no tooltip on text fields: it covers what's typed, and on Linux (Hokku) a
+	// tooltip shown while typing took the keyboard focus
 	BPopUpMenu* by = new BPopUpMenu("by", false, false);
 	BMessage* name = new BMessage(kMsgFilterBy);
 	name->AddInt32("by", 0);

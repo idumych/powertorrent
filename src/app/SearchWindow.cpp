@@ -199,7 +199,6 @@ SearchTab::SearchTab(SearchWindow* window, const std::string& query,
 	fLabel = new BStringView("label", "");
 	fFilter = new BTextControl(B_TRANSLATE("Filter:"), "", NULL);
 	fFilter->SetModificationMessage(new BMessage(kMsgTabFilter));
-	fFilter->SetToolTip(B_TRANSLATE("Filter the results: * and ? are wildcards"));
 	BPopUpMenu* searchIn = new BPopUpMenu("searchIn");
 	searchIn->AddItem(new BMenuItem(B_TRANSLATE("Torrent names only"),
 		new BMessage(kMsgTabFilter)));
@@ -359,7 +358,6 @@ SearchWindow::SearchWindow(BWindow* mainWindow)
 	// no message of its own: it would also fire when focus leaves; Enter presses
 	// the default button
 	fQuery = new BTextControl("query", NULL, "", NULL);
-	fQuery->SetToolTip(B_TRANSLATE("What to search for"));
 	BPopUpMenu* categories = new BPopUpMenu("category");
 	for (int i = 0; i < kSearchCategoryCount; i++) {
 		BMessage* m = new BMessage(kMsgCategory);
