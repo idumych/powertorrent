@@ -40,7 +40,6 @@ struct TorrentInfo {
 	std::string error;
 	TorrentState state = TorrentState::StalledDownloading;
 	int64_t size = 0;              // what is wanted (selected files)
-	int64_t totalSize = 0;
 	int64_t done = 0;              // of what is wanted
 	double progress = 0;
 	int seeds = 0, seedsTotal = -1; // connected, and in the swarm (-1 unknown)
@@ -60,6 +59,7 @@ struct TorrentInfo {
 };
 
 struct TorrentDetails {              // what the General tab adds to TorrentInfo
+	int64_t totalSize = -1;          // of every file; -1 before the metadata
 	int pieces = 0;
 	int pieceLength = 0;
 	int piecesHave = 0;

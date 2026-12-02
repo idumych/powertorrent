@@ -203,7 +203,7 @@ DetailsView::_UpdateGeneral(Engine& engine, const TorrentInfo* t)
 	_SetValue("Last seen complete:", t->lastSeenComplete > 0
 		? FormatDate(t->lastSeenComplete) : B_TRANSLATE("Never"));
 
-	_SetValue("Total size:", t->hasMetadata ? FormatSize(t->totalSize) : "");
+	_SetValue("Total size:", d.totalSize >= 0 ? FormatSize(d.totalSize) : "");
 	if (d.pieces > 0) {
 		snprintf(buffer, sizeof(buffer), "%d × %s (have %d)", d.pieces,
 			FormatSize(d.pieceLength).c_str(), d.piecesHave);

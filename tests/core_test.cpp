@@ -367,6 +367,7 @@ TestTransfer()
 		CHECK(t.connectionsLimit == settings.maxConnectionsPerTorrent);
 		TorrentDetails details;
 		CHECK(leecher.Details(id, details));
+		CHECK(details.totalSize == 700000);
 		CHECK_EQ(details.createdBy, "core_test");
 		CHECK_EQ(details.comment, "a test");
 		CHECK(details.pieces == (700000 + 16383) / 16384);

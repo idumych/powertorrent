@@ -503,7 +503,6 @@ Engine::Torrents() const
 			fPrivate->finished[t.id] = finished;
 
 		t.size = st.total_wanted;
-		t.totalSize = st.total;
 		t.done = st.total_wanted_done;
 		t.progress = st.progress;
 		t.seeds = st.num_seeds;
@@ -556,6 +555,7 @@ Engine::Details(const std::string& id, TorrentDetails& out) const
 	std::shared_ptr<const lt::torrent_info> ti = h.torrent_file();
 	if (!ti)
 		return true;
+	out.totalSize = ti->total_size();
 	out.pieces = ti->num_pieces();
 	out.pieceLength = ti->piece_length();
 	auto meta = fPrivate->meta.find(id);
