@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "App.h"
 
+#include "Engine.h"
+
 #include "MainWindow.h"
 #include "Messages.h"
 
@@ -44,7 +46,9 @@ App::ArgvReceived(int32 argc, char** argv)
 		? CurrentMessage()->GetString("cwd", NULL) : NULL;
 	for (int32 i = 1; i < argc; i++) {
 		const char* arg = argv[i];
-		if (strncmp(arg, "magnet:", 7) == 0 || arg[0] == '/' || cwd == NULL)
+		// links and info hashes as they are, file names from the folder it ran in
+		if (strstr(arg, "://") != NULL || NormalizeSource(arg).compare(0, 7, "magnet:") == 0
+			|| arg[0] == '/' || cwd == NULL)
 			sources.AddString("source", arg);
 		else
 			sources.AddString("source", BPath(cwd, arg).Path());

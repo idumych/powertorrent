@@ -351,6 +351,7 @@ SearchWindow::SearchWindow(BWindow* mainWindow)
 		B_AUTO_UPDATE_SIZE_LIMITS),
 	fMain(mainWindow),
 	fLoading(true),
+	fJobs(0),
 	fPluginsWindow(NULL),
 	fCategoryIndex(0),
 	fPluginSelection("enabled"),
@@ -629,7 +630,7 @@ SearchWindow::_SendPluginList()
 	ArchivePlugins(&list, fPlugins);
 	for (const SearchPlugin& p : fPlugins)
 		list.AddBool("enabled", fDisabled.count(p.id) == 0);
-	list.AddBool("loading", fLoading);
+	list.AddBool("loading", fLoading || fJobs > 0);
 	BMessenger(fPluginsWindow).SendMessage(&list);
 }
 
@@ -804,7 +805,7 @@ SearchWindow::MessageReceived(BMessage* message)
 		{
 			std::string dir = fEngine->Dir(), python = fEngine->Python();
 			BMessenger target(this);
-			fLoading = true;
+			fJobs++;
 			_SendPluginList();
 			std::thread([dir, python, target]() {
 				std::vector<std::string> changed;
@@ -829,7 +830,7 @@ SearchWindow::MessageReceived(BMessage* message)
 			std::string arg = message->GetString(install ? "source" : "id", "");
 			std::string dir = fEngine->Dir(), python = fEngine->Python();
 			BMessenger target(this);
-			fLoading = true;
+			fJobs++;
 			_SendPluginList();
 			std::thread([install, arg, dir, python, target]() {
 				SearchEngine engine(dir, python);
@@ -843,6 +844,7 @@ SearchWindow::MessageReceived(BMessage* message)
 
 		case kMsgPluginDone:
 		{
+			fJobs--;
 			const char* error = message->GetString("error", "");
 			if (error[0] != '\0') {
 				BAlert* alert = new BAlert(B_TRANSLATE("Search plugins"), error,
@@ -870,6 +872,7 @@ PluginsWindow::PluginsWindow(SearchWindow* owner)
 	BWindow(BRect(0, 0, 620, 360), B_TRANSLATE("Search plugins"), B_TITLED_WINDOW,
 		B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
 	fOwner(owner),
+	fBusy(false),
 	fPanel(NULL)
 {
 	fList = new KeyedList("plugins");
@@ -883,9 +886,9 @@ PluginsWindow::PluginsWindow(SearchWindow* owner)
 	fList->SetInvocationMessage(new BMessage(kMsgPluginSetEnabled));
 	fList->SetExplicitMinSize(BSize(560, 160));
 
-	BButton* install = new BButton(B_TRANSLATE("Install from a file…"),
+	fInstall = new BButton(B_TRANSLATE("Install from a file…"),
 		new BMessage(kMsgPluginFromFile));
-	BButton* link = new BButton(B_TRANSLATE("Install from a link…"),
+	fInstallLink = new BButton(B_TRANSLATE("Install from a link…"),
 		new BMessage(kMsgPluginInstallLink));
 	fUninstall = new BButton(B_TRANSLATE("Uninstall"), new BMessage(kMsgPluginUninstall));
 	fToggle = new BButton(B_TRANSLATE("Disable"), new BMessage(kMsgPluginSetEnabled));
@@ -896,7 +899,7 @@ PluginsWindow::PluginsWindow(SearchWindow* owner)
 	BButton* site = new BButton(B_TRANSLATE("Find plugins on the web"),
 		new BMessage(kMsgPluginListSite));
 	site->SetToolTip("https://plugins.qbittorrent.org");
-	BButton* update = new BButton(B_TRANSLATE("Check for updates"),
+	fUpdate = new BButton(B_TRANSLATE("Check for updates"),
 		new BMessage(kMsgPluginUpdate));
 
 	BLayoutBuilder::Group<>(this, B_VERTICAL)
@@ -907,15 +910,15 @@ PluginsWindow::PluginsWindow(SearchWindow* owner)
 			.Add(fToggle)
 			.Add(fUninstall)
 			.AddGlue()
-			.Add(install)
-			.Add(link)
+			.Add(fInstall)
+			.Add(fInstallLink)
 		.End()
 		.Add(new BSeparatorView(B_HORIZONTAL))
 		.Add(warning)
 		.AddGroup(B_HORIZONTAL)
 			.Add(site)
 			.AddGlue()
-			.Add(update)
+			.Add(fUpdate)
 		.End()
 		.SetInsets(B_USE_WINDOW_INSETS);
 	CenterIn(owner->Frame());
@@ -928,7 +931,10 @@ PluginsWindow::_UpdateButtons()
 {
 	std::vector<std::string> keys = fList->SelectedKeys();
 	bool selected = !keys.empty();
-	fUninstall->SetEnabled(selected);
+	fUninstall->SetEnabled(selected && !fBusy);
+	fInstall->SetEnabled(!fBusy);
+	fInstallLink->SetEnabled(!fBusy);
+	fUpdate->SetEnabled(!fBusy);
 	fToggle->SetEnabled(selected);
 	fToggle->SetLabel(selected && fEnabled.count(keys[0]) == 0 ? B_TRANSLATE("Enable")
 		: B_TRANSLATE("Disable"));
@@ -953,7 +959,8 @@ PluginsWindow::MessageReceived(BMessage* message)
 					Cell(enabled ? B_TRANSLATE("Yes") : B_TRANSLATE("No"))}});
 			}
 			fList->Sync(rows);
-			fStatus->SetText(message->GetBool("loading", false) ? B_TRANSLATE("Working…")
+			fBusy = message->GetBool("loading", false);
+			fStatus->SetText(fBusy ? B_TRANSLATE("Working…")
 				: plugins.empty() ? B_TRANSLATE("No plugins are installed yet.") : "");
 			_UpdateButtons();
 			break;

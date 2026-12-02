@@ -54,6 +54,7 @@ private:
 	std::vector<SearchPlugin> fPlugins;
 	std::set<std::string> fDisabled;
 	bool fLoading;
+	int32 fJobs;                       // installs, uninstalls, updates running
 
 	BTextControl* fQuery;
 	BMenuField* fCategory;
@@ -80,6 +81,10 @@ private:
 	BMessenger fOwner;
 	KeyedList* fList;
 	BButton* fUninstall;
+	BButton* fInstall;
+	BButton* fInstallLink;
+	BButton* fUpdate;
+	bool fBusy;
 	BButton* fToggle;
 	BStringView* fStatus;
 	BFilePanel* fPanel;

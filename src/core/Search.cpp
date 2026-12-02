@@ -350,13 +350,17 @@ SearchEngine::Download(const std::string& plugin, const std::string& url,
 {
 	std::string output;
 	int status;
-	if (!plugin.empty())
-		status = Run({fPython, "-I", fDir + "/nova2dl.py", plugin, url}, output);
-	else {
-		status = Run({fPython, "-I", "-c",
-			"import sys; sys.path.insert(0, sys.argv[1]); "
-			"from helpers import download_file; print(download_file(sys.argv[2]))",
-			fDir, url}, output, true);
+	// nova3 sets no timeout: a server that accepts and never answers would block forever
+	std::string timeout = "import socket, sys; socket.setdefaulttimeout(60); "
+		"sys.path.insert(0, sys.argv[1]); ";
+	if (!plugin.empty()) {
+		status = Run({fPython, "-I", "-c", timeout + "import runpy; "
+			"sys.argv = [sys.argv[1] + '/nova2dl.py'] + sys.argv[2:]; "
+			"runpy.run_path(sys.argv[0], run_name='__main__')",
+			fDir, plugin, url}, output);
+	} else {
+		status = Run({fPython, "-I", "-c", timeout + "from helpers import download_file; "
+			"print(download_file(sys.argv[2]))", fDir, url}, output, true);
 	}
 	// "<path> <url>" on success
 	output = Trim(output);

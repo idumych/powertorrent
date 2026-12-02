@@ -134,6 +134,24 @@ AddTorrentWindow::MessageReceived(BMessage* message)
 }
 
 
+void
+AddSourceLines(BMessage* sources, const BString& text)
+{
+	int32 start = 0;
+	while (start <= text.Length()) {
+		int32 end = text.FindFirst('\n', start);
+		if (end < 0)
+			end = text.Length();
+		BString line;
+		text.CopyInto(line, start, end - start);
+		line.Trim();
+		if (!line.IsEmpty())
+			sources->AddString("source", line);
+		start = end + 1;
+	}
+}
+
+
 AddLinksWindow::AddLinksWindow(BWindow* target)
 	:
 	BWindow(BRect(0, 0, 480, 260), B_TRANSLATE("Add torrent links"), B_TITLED_WINDOW,
@@ -170,19 +188,7 @@ AddLinksWindow::MessageReceived(BMessage* message)
 		case kMsgDownload:
 		{
 			BMessage sources(kMsgAddSources);
-			BString text = fLinks->Text();
-			int32 start = 0;
-			while (start <= text.Length()) {
-				int32 end = text.FindFirst('\n', start);
-				if (end < 0)
-					end = text.Length();
-				BString line;
-				text.CopyInto(line, start, end - start);
-				line.Trim();
-				if (!line.IsEmpty())
-					sources.AddString("source", line);
-				start = end + 1;
-			}
+			AddSourceLines(&sources, fLinks->Text());
 			if (sources.HasString("source"))
 				fTarget.SendMessage(&sources);
 			Quit();

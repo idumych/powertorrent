@@ -758,7 +758,7 @@ MainWindow::MessageReceived(BMessage* message)
 			ssize_t size;
 			if (message->FindData("text/plain", B_MIME_TYPE, (const void**)&text,
 					&size) == B_OK) {
-				sources.AddString("source", BString(text, size));
+				AddSourceLines(&sources, BString(text, size));
 			}
 			_AddSources(&sources);
 			break;

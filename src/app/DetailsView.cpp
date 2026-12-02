@@ -279,7 +279,7 @@ DetailsView::_UpdateGeneral(Engine& engine, const TorrentInfo* t)
 	fProgressBar->SetPieces(have, downloading);
 	_SetText(fProgressValue, FormatProgress(t->progress));
 	// as qBittorrent: only while it downloads (a seed has no availability)
-	bool downloadingNow = !d.pieceAvailability.empty()
+	bool downloadingNow = !d.pieceAvailability.empty() && t->progress < 1
 		&& t->state != TorrentState::StoppedDownloading
 		&& t->state != TorrentState::CheckingDownloading
 		&& t->state != TorrentState::CheckingResumeData;

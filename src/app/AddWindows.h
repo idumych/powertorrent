@@ -14,6 +14,10 @@
 #include <string>
 #include <vector>
 
+// each non-empty line of text as a "source" (links, magnet links, info hashes)
+void AddSourceLines(BMessage* sources, const BString& text);
+
+
 class BCheckBox;
 class BFilePanel;
 class BMenuField;
