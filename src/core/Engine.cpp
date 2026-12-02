@@ -37,7 +37,7 @@ namespace lt = libtorrent;
 using std::chrono::duration_cast;
 using std::chrono::seconds;
 
-static const char* kUserAgent = "PowerTorrent/0.1.0";
+static const char* kUserAgent = "PowerTorrent/0.2.0";
 static const char* kCategoryKey = "pt-category"; // our field in the .fastresume
 static const double kMaxRatio = 9999;
 
@@ -128,7 +128,7 @@ MakePack(const EngineSettings& s)
 	lt::settings_pack pack;
 	pack.set_str(lt::settings_pack::user_agent, kUserAgent);
 	pack.set_str(lt::settings_pack::peer_fingerprint,
-		lt::generate_fingerprint("PW", 0, 1, 0));
+		lt::generate_fingerprint("PW", 0, 2, 0));
 	pack.set_int(lt::settings_pack::alert_mask, lt::alert_category::error
 		| lt::alert_category::status | lt::alert_category::storage);
 	std::string port = std::to_string(s.listenPort);
