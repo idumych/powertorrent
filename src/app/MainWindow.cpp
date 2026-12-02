@@ -30,6 +30,7 @@
 #include <Path.h>
 #include <PopUpMenu.h>
 #include <Roster.h>
+#include <Screen.h>
 #include <ScrollView.h>
 #include <SeparatorView.h>
 #include <TextControl.h>
@@ -208,8 +209,12 @@ MainWindow::MainWindow()
 		MoveTo(fSettings.frame.LeftTop());
 		ResizeTo(fSettings.frame.Width(), fSettings.frame.Height());
 		MoveOnScreen();
-	} else
+	} else {
+		BRect screen = BScreen(this).Frame();
+		ResizeTo(std::min(Frame().Width(), screen.Width() - 40),
+			std::min(Frame().Height(), screen.Height() - 60));
 		CenterOnScreen();
+	}
 
 #ifndef APP_VOS
 	ShowInDeskbar(fSettings.showInDeskbar);
@@ -314,7 +319,7 @@ MainWindow::_BuildToolbar()
 	be_plain_font->GetHeight(&fh);
 	float iconSize = roundf((fh.ascent + fh.descent) * 1.6f);
 
-	BGroupView* toolbar = new BGroupView(B_HORIZONTAL, 2);
+	BGroupView* toolbar = new BGroupView(B_HORIZONTAL, 0);
 	BGroupLayout* layout = toolbar->GroupLayout();
 	layout->SetInsets(B_USE_HALF_ITEM_INSETS, 3, B_USE_WINDOW_INSETS, 3);
 	for (const auto& b : buttons) {
@@ -339,7 +344,8 @@ MainWindow::_BuildToolbar()
 	fFilterField = new BTextControl("filter", B_TRANSLATE("Filter:"), "",
 		new BMessage(kMsgFilterText));
 	fFilterField->SetModificationMessage(new BMessage(kMsgFilterText));
-	fFilterField->TextView()->SetExplicitMinSize(BSize(be_plain_font->StringWidth("m") * 14,
+	// narrow enough that the window fits a 1024 × 768 screen
+	fFilterField->TextView()->SetExplicitMinSize(BSize(be_plain_font->StringWidth("m") * 7,
 		B_SIZE_UNSET));
 	// no tooltip on text fields: it covers what's typed, and on Linux (Hokku) a
 	// tooltip shown while typing took the keyboard focus
