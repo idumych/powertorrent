@@ -30,9 +30,17 @@ RSRC_DEPS := res/icon.rdef res/toolbar.rdef $(wildcard data/nova3/*.py)
 
 # libtorrent's own defines (TORRENT_ABI_VERSION...) must match how it was built, so
 # take them from pkg-config; a static arm64 build passes LT_CFLAGS/LT_LIBS itself.
-LT_CFLAGS ?= $(shell pkg-config --cflags libtorrent-rasterbar 2>/dev/null)
-LT_LIBS   ?= $(or $(shell pkg-config --libs libtorrent-rasterbar 2>/dev/null),\
+ifneq ($(HAIKU_CROSS),)
+  # tools/haiku-arm64/build-deps.sh's static libtorrent, built with these defines
+  LT_CFLAGS ?= -DTORRENT_ABI_VERSION=2 -DTORRENT_USE_OPENSSL -DTORRENT_USE_LIBCRYPTO \
+	-DTORRENT_SSL_PEERS -DBOOST_ASIO_NO_DEPRECATED -DBOOST_SYSTEM_USE_UTF8 \
+	-DBOOST_ASIO_ENABLE_CANCELIO -DTORRENT_USE_RTC=0
+  LT_LIBS   ?= -ltorrent-rasterbar -lssl -lcrypto -l:libz.a
+else
+  LT_CFLAGS ?= $(shell pkg-config --cflags libtorrent-rasterbar 2>/dev/null)
+  LT_LIBS   ?= $(or $(shell pkg-config --libs libtorrent-rasterbar 2>/dev/null),\
 	-ltorrent-rasterbar -lssl -lcrypto)
+endif
 override CXXFLAGS += $(LT_CFLAGS)
 # Hokku's Arch package ships a broken liblocalestub.a (slim LTO objects): there,
 # pass the object of hokku/src/kits/locale/CatalogStub.cpp as LOCALESTUB.
@@ -49,7 +57,7 @@ ifneq ($(HAIKU_CROSS),)
   # tools/haiku-arm64/make-sysroot.sh, then make HAIKU_CROSS=1
   PLATFORM     := Haiku
   override CXXFLAGS += $(HAIKU_CROSS_CFLAGS) -I$(HAIKU_ARM64)/deps/include -D_DEFAULT_SOURCE \
-                 -I$(HAIKU_ARM64)/sysroot/boot/system/develop/headers/private/interface
+                 -I$(HAIKU_ARM64_SYSROOT)/develop/headers/private/interface
   override LDFLAGS  += $(HAIKU_CROSS_LDFLAGS) -L$(HAIKU_ARM64)/deps/lib
   LIBS         := -lbe -ltracker -ltranslation -lnetwork -lcolumnlistview $(APP_LIBS)
   RESOURCES     = rc -o obj/$(NAME).rsrc $(RDEF) && xres -o $@ obj/$(NAME).rsrc

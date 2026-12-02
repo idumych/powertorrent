@@ -131,5 +131,30 @@ fi
 # fetch <url> <name>.tar.gz <sha256>; patchset <haikuports path>; unpack <name>.tar.gz <dir> [patchset]
 # then cmake_lib <dir> [-DOPTION=...] or autotools_lib <dir> [--option...]
 
+# PowerTorrent: libtorrent 2.1.1 with HaikuPorts' patchset. Boost is used for its
+# headers only (Asio, System), and libtorrent's CMake wants Boost's CMake files, so its
+# sources are compiled directly here, with the defines the app's Makefile uses (LT_DEFS).
+# shortcut: Boost's headers come from the build host (any 1.8x/1.9x); fetch HaikuPorts'
+# boost1.91 tarball instead if the host has none or an incompatible one.
+say "libtorrent"
+[ -d /usr/include/boost ] || { echo "build-deps: Boost's headers are needed (e.g. pacman -S boost)" >&2; exit 1; }
+mkdir -p "$DEPS/include"
+ln -sfn /usr/include/boost "$DEPS/include/boost"
+fetch https://github.com/arvidn/libtorrent/releases/download/v2.1.1/libtorrent-rasterbar-2.1.1.tar.gz \
+	libtorrent.tar.gz 0f163516ecef2e3331500266751de3098835a3c3ae0c2290448046c632bc0e93
+patchset net-libs/libtorrent-rasterbar/patches/libtorrent_rasterbar-2.1.1.patchset
+unpack libtorrent.tar.gz libtorrent libtorrent_rasterbar-2.1.1.patchset
+LT_DEFS="-DTORRENT_ABI_VERSION=2 -DTORRENT_USE_OPENSSL -DTORRENT_USE_LIBCRYPTO -DTORRENT_SSL_PEERS \
+	-DBOOST_ASIO_NO_DEPRECATED -DBOOST_SYSTEM_USE_UTF8 -DBOOST_ASIO_ENABLE_CANCELIO -DTORRENT_USE_RTC=0 -D_DEFAULT_SOURCE"
+mkdir -p "$B/libtorrent/obj"
+( cd "$B/libtorrent" && ls src/*.cpp src/kademlia/*.cpp src/ed25519/*.cpp deps/try_signal/*.cpp | grep -vE "/(rtc_|websocket_)" \
+	| xargs -P "$JOBS" -I{} sh -c 'o=obj/$(echo "$1" | tr / _).o; '"$CXX"' -std=c++17 -O2 -fPIC \
+		-fexceptions '"$HAIKU_CROSS_CFLAGS $LT_DEFS"' -Iinclude -Ideps/try_signal \
+		-I"'"$DEPS"'/include" -c "$1" -o "$o"' _ {} ) > "$B/libtorrent-build.log" 2>&1 \
+	|| { grep -m20 -B2 -A5 error "$B/libtorrent-build.log"; exit 1; }
+rm -f "$DEPS/lib/libtorrent-rasterbar.a"
+aarch64-unknown-haiku-ar rcs "$DEPS/lib/libtorrent-rasterbar.a" "$B/libtorrent"/obj/*.o
+cp -r "$B/libtorrent/include/libtorrent" "$DEPS/include/"
+
 ls "$DEPS/lib"/*.a | sed 's|.*/||' | tr '\n' ' '; echo
 say "done: $DEPS"
