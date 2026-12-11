@@ -1,0 +1,14 @@
+{
+  "name": "PowerTorrent",
+  "title": ["BitTorrent,", "the Haiku way."],
+  "subtitle": ["A native BitTorrent client for Haiku and", "Renku OS, after qBittorrent, on libtorrent."],
+  "chips": [["Renku OS", ".hpkg"], ["Haiku", ".hpkg"], ["VitruvianOS", ".deb"], ["Linux", "AppImage"]],
+  "footer": "libtorrent  ·  search plugins  ·  GPL",
+  "style": "beos",
+  "cards": [
+    {"path": "../screenshots/haiku-plugins.png", "caption": "Search plugins", "crop": [0, 22, 672, 401], "x": 585, "y": 46, "width": 320, "angle": 3},
+    {"path": "../screenshots/linux-main.png", "caption": "PowerTorrent · Linux", "crop": [0, 22, 1076, 648], "x": 925, "y": 30, "width": 330, "angle": -4},
+    {"path": "../screenshots/haiku-search.png", "caption": "Search", "crop": [0, 22, 914, 558], "x": 595, "y": 365, "width": 290, "angle": -3},
+    {"path": "../screenshots/haiku-main.png", "caption": "PowerTorrent · Haiku", "crop": [0, 22, 1071, 656], "x": 760, "y": 210, "width": 450, "angle": 1}
+  ]
+}

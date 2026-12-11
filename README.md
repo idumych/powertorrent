@@ -1,5 +1,7 @@
 # PowerTorrent
 
+![PowerTorrent: BitTorrent, the Haiku way. Screenshots of the search plugins, the main window on Linux, the search window and the main window on Haiku with a torrent downloading](docs/hero.png)
+
 A BitTorrent client for Haiku, written for Haiku's own interface. Its window follows
 [qBittorrent](https://www.qbittorrent.org): a sidebar that filters torrents by status
 and category, the torrent list, and General, Trackers, Peers, HTTP sources and Content
